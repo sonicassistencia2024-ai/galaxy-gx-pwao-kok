@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Encontrar o projeto
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            DIR="."
+          else
+            FOUND=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -n 1)
+            if [ -z "$FOUND" ]; then
+              echo "::error::settings.gradle.kts nao encontrado. Envie todos os arquivos do .zip para o repositorio."
+              exit 1
+            fi
+            DIR=$(dirname "$FOUND")
+          fi
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Projeto encontrado em: $DIR"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          if [ ! -f app/build.gradle.kts ]; then
+            echo "::error::A pasta app/ nao foi enviada. Envie todos os arquivos do .zip."
+            ls -R . | head -n 100
+            exit 1
+          fi
+          gradle assembleDebug --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/apk/app-debug.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: apk/app-debug.apk
